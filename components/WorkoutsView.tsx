@@ -668,8 +668,8 @@ function SetRow({
 }) {
   const [tapped, tap] = useTapFeedback();
   const done = !!set.done;
-  // While resting, a ring fills round this set's tick; when the rest is over
-  // the ring goes and the tick is as before. The figures stay editable throughout, and ticking the set early
+  // While resting, a line traces round this set's border, clockwise from its
+  // top-left corner; when the rest is over it goes and the row is as before. The figures stay editable throughout, and ticking the set early
   // simply ends the rest.
   const now = useNow(!!rest);
   const fill = rest ? Math.min(1, Math.max(0, now - rest.at) / (rest.rest * 1000)) : 0;
@@ -683,6 +683,7 @@ function SetRow({
   return (
     <SwipeToDelete label={`Remove set ${index + 1}`} onDelete={onRemove} nudge={nudge}>
     <div className={["set-line", done ? "is-done" : "", tapped ? "is-tapped" : "", resting ? "is-resting" : ""].filter(Boolean).join(" ")}>
+      {resting && <RestBorder fill={fill} label={`Rest before set ${index + 1}`} />}
       <span className="set-line__no">{index + 1}</span>
       {/* Last time's numbers: reference only, never editable. */}
       <span className="set-line__prev" aria-label={`Last time: ${formatSet(previous ?? {})}`}>
@@ -708,18 +709,48 @@ function SetRow({
         pressed={done}
         onPress={() => (done ? void tracker.setSetDone(exerciseId, set.id, false) : complete())}
       >
-        {resting && (
-          <svg className="set-spin" viewBox="0 0 44 44" role="progressbar" aria-label={`Rest before set ${index + 1}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}>
-            <circle className="set-spin__track" cx="22" cy="22" r="20" pathLength={100} />
-            <circle className="set-spin__arc" cx="22" cy="22" r="20" pathLength={100} strokeDasharray={`${fill * 100} 100`} />
-          </svg>
-        )}
         <span className={"icon-disc set-done" + (done ? " is-on" : "")}>
           <Check />
         </span>
       </IconButton>
     </div>
     </SwipeToDelete>
+  );
+}
+
+/**
+ * The rest as a line tracing the row's border, clockwise from its top-left
+ * corner, closing the loop when the rest is over. Sized to the row in
+ * pixels (rounded rects can't take percentages everywhere), with the row's
+ * own corner radius.
+ */
+function RestBorder({ fill, label }: { fill: number; label: string }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number; r: number } | null>(null);
+  useEffect(() => {
+    const svg = ref.current;
+    const row = svg?.parentElement;
+    if (!svg || !row) return;
+    const measure = () => {
+      const r = parseFloat(getComputedStyle(row).borderTopLeftRadius) || 0;
+      setBox({ w: row.offsetWidth, h: row.offsetHeight, r });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(row);
+    return () => ro.disconnect();
+  }, []);
+  const sw = 2.5;
+  const o = sw / 2;
+  return (
+    <svg ref={ref} className="set-trace" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}>
+      {box && box.w > sw && (
+        <>
+          <rect className="set-trace__track" x={o} y={o} width={box.w - sw} height={box.h - sw} rx={Math.max(0, box.r - o)} strokeWidth={sw} />
+          <rect className="set-trace__arc" x={o} y={o} width={box.w - sw} height={box.h - sw} rx={Math.max(0, box.r - o)} strokeWidth={sw} pathLength={100} strokeDasharray={`${fill * 100} 100`} />
+        </>
+      )}
+    </svg>
   );
 }
 
