@@ -25,7 +25,7 @@ import {
   type PlanIcon,
 } from "@/lib/plan";
 import { dayRun, history, runWords, stepRun } from "@/lib/habits";
-import { readingTarget } from "@/lib/weekStats";
+import { goalUnits, readingTarget } from "@/lib/weekStats";
 import { macroTotalsByDate } from "@/lib/model";
 import { usePending } from "./ActionButton";
 import { PlanGlyph, toneOf } from "./plan/bits";
@@ -66,12 +66,11 @@ export function Dashboard({ tracker }: { tracker: Tracker }) {
       )}
       <div className="dash-tiles">
         {planned && <WeekTile tracker={tracker} plan={planned} />}
-        <KcalTodayTile tracker={tracker} />
-        <ProteinTodayTile tracker={tracker} />
+        <FoodTodayTile tracker={tracker} />
         <WorkoutTodayTile tracker={tracker} />
+        <WeightTodayTile tracker={tracker} />
         <ReadTodayTile tracker={tracker} />
         <LearningTodayTile tracker={tracker} />
-        <WeightTodayTile tracker={tracker} />
       </div>
     </div>
   );
@@ -544,57 +543,69 @@ const meter = (v: number, of: number) => (
   </span>
 );
 
-/** Calories eaten today against the day's budget. */
-function KcalTodayTile({ tracker }: { tracker: Tracker }) {
+/**
+ * Today's food as one wide card: kcal eaten large with protein beside it,
+ * how much of the budget is left, and the bar split by meal, a shade of the
+ * food colour each, with each meal's kcal under it.
+ */
+function FoodTodayTile({ tracker }: { tracker: Tracker }) {
   const s = tracker.state!;
   const day = dateKey();
-  const today = s.calories.filter((c) => c.date === day).reduce((a, c) => a + c.kcal, 0);
+  const eaten = s.calories.filter((c) => c.date === day);
+  const kcal = eaten.reduce((a, c) => a + c.kcal, 0);
   const budget = s.calorieBudget;
-  const left = budget ? budget - today : 0;
-  return (
-    <Tile
-      tone="food"
-      href="/nutrition"
-      icon={<PlanGlyph icon="target" />}
-      label="Eaten today"
-      figure={today.toLocaleString()}
-      unit="kcal"
-      line={
-        budget
-          ? left >= 0
-            ? `${left.toLocaleString()} left of ${budget.toLocaleString()}`
-            : `${(-left).toLocaleString()} over ${budget.toLocaleString()}`
-          : today
-            ? "No budget set"
-            : "Nothing logged yet"
-      }
-    >
-      {budget ? meter(today, budget) : null}
-    </Tile>
-  );
-}
-
-/** Protein eaten today against the day's target. */
-function ProteinTodayTile({ tracker }: { tracker: Tracker }) {
-  const s = tracker.state!;
-  const g = Math.round(macroTotalsByDate(s.macros)[dateKey()]?.protein ?? 0);
+  const protein = Math.round(macroTotalsByDate(s.macros)[day]?.protein ?? 0);
   const target = s.proteinTarget;
+  // Meals in the order their tags are kept; untagged entries last, as Other.
+  const meals = [...s.mealTags.map((t) => ({ id: t.id, name: t.name })), { id: "", name: "Other" }]
+    .map((m) => ({ ...m, kcal: eaten.filter((c) => (c.tagId && s.mealTags.some((t) => t.id === c.tagId) ? c.tagId : "") === m.id).reduce((a, c) => a + c.kcal, 0) }))
+    .filter((m) => m.kcal > 0);
+  const scale = Math.max(budget ?? 0, kcal) || 1;
+  const left = budget ? budget - kcal : 0;
   return (
-    <Tile
-      tone="food"
-      href="/nutrition"
-      icon={<PlanGlyph icon="target" />}
-      label="Protein"
-      figure={g}
-      unit="g"
-      line={target ? (g >= target ? `Target of ${target} g reached` : `${target - g} g to go of ${target}`) : g ? "No target set" : "Nothing logged yet"}
-    >
-      {target ? meter(g, target) : null}
-    </Tile>
+    <Link href="/nutrition" className="dash-tile is-wide dash-food tone-food">
+      <span className="dash-tile__head">
+        <span className="dash-tile__label">
+          <span className="dash-tile__icon" aria-hidden>
+            <PlanGlyph icon="target" />
+          </span>
+          Eaten today
+        </span>
+        <span className="dash-food__left">
+          {budget ? (left >= 0 ? `${left.toLocaleString()} left of ${budget.toLocaleString()}` : `${(-left).toLocaleString()} over ${budget.toLocaleString()}`) : kcal ? "No budget set" : "Nothing logged yet"}
+        </span>
+      </span>
+      <span className="dash-food__figures">
+        <span className="dash-tile__figure">
+          <span className="dash-tile__value">{kcal.toLocaleString()}</span>
+          <span className="dash-tile__unit">kcal</span>
+        </span>
+        {(protein > 0 || target) && (
+          <span className="dash-food__protein">
+            <span className="font-mono-n">{protein}</span> {target ? `of ${target} g protein` : "g protein"}
+          </span>
+        )}
+      </span>
+      <span className="dash-food__bar" role="img" aria-label={meals.map((m) => `${m.name} ${m.kcal} kcal`).join(", ") || "Nothing eaten yet"}>
+        {meals.map((m, i) => (
+          <span key={m.id || "other"} style={{ inlineSize: `${(m.kcal / scale) * 100}%`, opacity: 1 - (i % 3) * 0.28 }} />
+        ))}
+      </span>
+      {meals.length > 0 && (
+        <span className="dash-food__meals">
+          {meals.map((m, i) => (
+            <span key={m.id || "other"}>
+              <span className="dash-food__dot" style={{ opacity: 1 - (i % 3) * 0.28 }} aria-hidden />
+              {m.name} <span className="font-mono-n">{m.kcal.toLocaleString()}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </Link>
   );
 }
 
-/** Today's workout: under way, done (its time and volume), or none yet. */
+/** Today's workout: its minutes and volume, a segment per exercise; under way; or none yet. */
 function WorkoutTodayTile({ tracker }: { tracker: Tracker }) {
   const s = tracker.state!;
   const day = dateKey();
@@ -603,21 +614,31 @@ function WorkoutTodayTile({ tracker }: { tracker: Tracker }) {
   const live = s.activeWorkout;
   const kg = done.reduce((a, x) => a + (x.total || 0), 0);
   const min = done.reduce((a, x) => a + (x.minutes || 0), 0);
+  const exercises = done.reduce((a, x) => a + (x.exercises?.length ?? 0), 0);
   return (
     <Tile
       tone="fit"
       href="/fitness?view=training"
       icon={<PlanGlyph icon="gym" />}
       label="Workout"
-      figure={live ? "Going" : last ? "Done" : "–"}
+      figure={live ? "Going" : last ? (min ? min : "Done") : "–"}
+      unit={!live && last && min ? "min" : undefined}
       line={
         live
           ? `${live.name}, under way`
           : last
-            ? [done.length > 1 ? `${done.length} workouts` : last.name, min ? `${min} min` : null, kg ? `${Math.round(kg).toLocaleString()} kg` : null].filter(Boolean).join(", ")
+            ? [done.length > 1 ? `${done.length} workouts` : last.name, kg ? `${Math.round(kg).toLocaleString()} kg` : null].filter(Boolean).join(" \u00b7 ")
             : "None yet today"
       }
-    />
+    >
+      {exercises > 0 && !live && (
+        <span className="dash-segs" aria-hidden>
+          {Array.from({ length: exercises }, (_, i) => (
+            <span key={i} />
+          ))}
+        </span>
+      )}
+    </Tile>
   );
 }
 
@@ -627,6 +648,8 @@ function ReadTodayTile({ tracker }: { tracker: Tracker }) {
   const day = dateKey();
   const pages = s.readingSessions.filter((x) => x.date === day).reduce((a, x) => a + Math.max(0, x.pages), 0);
   const target = readingTarget(s);
+  const lastRead = s.readingSessions.filter((x) => x.date === day).slice(-1)[0];
+  const book = lastRead ? s.books.find((b) => b.id === lastRead.bookId) : s.books.find((b) => b.status === "active");
   return (
     <Tile
       tone="read"
@@ -634,8 +657,8 @@ function ReadTodayTile({ tracker }: { tracker: Tracker }) {
       icon={<PlanGlyph icon="book" />}
       label="Read"
       figure={pages}
-      unit={pages === 1 ? "page" : "pages"}
-      line={target ? (pages >= target ? `Today's ${target} read` : `of ${target} today`) : pages ? "today" : "Nothing read yet"}
+      unit={target ? `of ${target} pages` : pages === 1 ? "page" : "pages"}
+      line={book ? book.title : pages ? "today" : "Nothing read yet"}
     >
       {target ? meter(pages, target) : null}
     </Tile>
@@ -649,7 +672,9 @@ function LearningTodayTile({ tracker }: { tracker: Tracker }) {
   const log = (s.learningLog ?? []).filter((e) => e.date === day).sort((a, b) => a.at - b.at);
   const n = log.reduce((a, e) => a + (e.amount || 1), 0);
   const last = log[log.length - 1];
-  const title = last ? (s.goals.find((g) => g.id === last.goalId)?.title ?? "") : "";
+  const goal = last ? s.goals.find((g) => g.id === last.goalId) : undefined;
+  const title = goal ? goal.title.split(" \u00b7 ").slice(-1)[0] : "";
+  const u = goal ? goalUnits(goal) : null;
   return (
     <Tile
       tone="learn"
@@ -659,7 +684,9 @@ function LearningTodayTile({ tracker }: { tracker: Tracker }) {
       figure={n}
       unit={n === 1 ? "step" : "steps"}
       line={title || "None yet today"}
-    />
+    >
+      {u && u.total > 0 ? meter(u.done, u.total) : null}
+    </Tile>
   );
 }
 
@@ -676,7 +703,7 @@ function WeightTodayTile({ tracker }: { tracker: Tracker }) {
       label="Weight"
       figure={w ? w.kg.toFixed(1) : "–"}
       unit="kg"
-      line={w ? "Weighed today" : "Not weighed today"}
+      line={w ? "Weighed today" : "Not weighed yet today"}
     />
   );
 }
