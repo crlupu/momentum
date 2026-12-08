@@ -554,8 +554,15 @@ function FoodTodayTile({ tracker }: { tracker: Tracker }) {
   const eaten = s.calories.filter((c) => c.date === day);
   const kcal = eaten.reduce((a, c) => a + c.kcal, 0);
   const budget = s.calorieBudget;
-  const protein = Math.round(macroTotalsByDate(s.macros)[day]?.protein ?? 0);
-  const target = s.proteinTarget;
+  const macros = macroTotalsByDate(s.macros)[day];
+  const protein = Math.round(macros?.protein ?? 0);
+  const fiber = Math.round(macros?.fiber ?? 0);
+  // Protein and fibre as two tubes beside the kcal, filling towards their
+  // targets; each shows once it has a target or something logged.
+  const tubes = [
+    { key: "protein", label: "Protein", g: protein, target: s.proteinTarget },
+    { key: "fibre", label: "Fibre", g: fiber, target: s.fiberTarget },
+  ].filter((t) => t.target || t.g > 0);
   // Meals in the order their tags are kept; untagged entries last, as Other.
   const meals = [...s.mealTags.map((t) => ({ id: t.id, name: t.name })), { id: "", name: "Other" }]
     .map((m) => ({ ...m, kcal: eaten.filter((c) => (c.tagId && s.mealTags.some((t) => t.id === c.tagId) ? c.tagId : "") === m.id).reduce((a, c) => a + c.kcal, 0) }))
@@ -564,6 +571,7 @@ function FoodTodayTile({ tracker }: { tracker: Tracker }) {
   const left = budget ? budget - kcal : 0;
   return (
     <Link href="/nutrition" className="dash-tile is-wide dash-food tone-food">
+      <span className="dash-food__main">
       <span className="dash-tile__head">
         <span className="dash-tile__label">
           <span className="dash-tile__icon" aria-hidden>
@@ -575,16 +583,9 @@ function FoodTodayTile({ tracker }: { tracker: Tracker }) {
           {budget ? (left >= 0 ? `${left.toLocaleString()} left of ${budget.toLocaleString()}` : `${(-left).toLocaleString()} over ${budget.toLocaleString()}`) : kcal ? "No budget set" : "Nothing logged yet"}
         </span>
       </span>
-      <span className="dash-food__figures">
-        <span className="dash-tile__figure">
-          <span className="dash-tile__value">{kcal.toLocaleString()}</span>
-          <span className="dash-tile__unit">kcal</span>
-        </span>
-        {(protein > 0 || target) && (
-          <span className="dash-food__protein">
-            <span className="font-mono-n">{protein}</span> {target ? `of ${target} g protein` : "g protein"}
-          </span>
-        )}
+      <span className="dash-tile__figure">
+        <span className="dash-tile__value">{kcal.toLocaleString()}</span>
+        <span className="dash-tile__unit">kcal</span>
       </span>
       <span className="dash-food__bar" role="img" aria-label={meals.map((m) => `${m.name} ${m.kcal} kcal`).join(", ") || "Nothing eaten yet"}>
         {meals.map((m, i) => (
@@ -597,6 +598,23 @@ function FoodTodayTile({ tracker }: { tracker: Tracker }) {
             <span key={m.id || "other"}>
               <span className="dash-food__dot" style={{ opacity: 1 - (i % 3) * 0.28 }} aria-hidden />
               {m.name} <span className="font-mono-n">{m.kcal.toLocaleString()}</span>
+            </span>
+          ))}
+        </span>
+      )}
+      </span>
+      {tubes.length > 0 && (
+        <span className="dash-food__tubes">
+          {tubes.map((t) => (
+            <span key={t.key} className="dash-tube" role="img" aria-label={`${t.label}: ${t.g} g${t.target ? ` of ${t.target} g` : ""}`}>
+              <span className={"dash-tube__glass" + (t.key === "fibre" ? " is-light" : "")} aria-hidden>
+                <span style={{ blockSize: `${t.target ? Math.min(100, (t.g / t.target) * 100) : 0}%` }} />
+              </span>
+              <span className="dash-tube__figure">
+                <span className="font-mono-n">{t.g}</span>
+                {t.target ? <span className="dash-tube__of">/{t.target}g</span> : <span className="dash-tube__of">g</span>}
+              </span>
+              <span className="dash-tube__label">{t.label}</span>
             </span>
           ))}
         </span>

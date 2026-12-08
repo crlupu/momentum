@@ -6626,13 +6626,22 @@ button.measure-table__row { cursor: pointer; border-block-start: 0.5px solid var
 .dash-tile__meter > span { display: block; block-size: 100%; border-radius: inherit; background: var(--foreground); }
 /* Today's food: kcal large with protein beside, the bar split by meal. */
 .dash-food__left { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
-.dash-food__figures { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.dash-tile.dash-food { flex-direction: row; gap: 0.75rem; }
+.dash-food__main { display: flex; flex-direction: column; gap: 0.125rem; flex: 1; min-inline-size: 0; }
+/* Protein and fibre as two tubes filling towards their targets. */
+.dash-food__tubes { display: flex; gap: 0.625rem; flex: none; padding-inline-start: 0.75rem; border-inline-start: 1px solid var(--separator); }
+.dash-tube { display: flex; flex-direction: column; align-items: center; gap: 0.3125rem; }
+.dash-tube__glass { position: relative; display: block; inline-size: 1.125rem; flex: 1; min-block-size: 4.25rem; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--foreground) 9%, transparent); }
+.dash-tube__glass > span { position: absolute; inset-inline: 0; inset-block-end: 0; background: var(--tone); transition: block-size 400ms ease; }
+.dash-tube__glass.is-light > span { background: color-mix(in srgb, var(--tone) 50%, #fff); }
+.dash-tube__figure { font-size: 0.8125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dash-tube__of { font-size: 0.6875rem; color: var(--muted); }
+.dash-tube__label { margin-block-start: -0.25rem; font-size: 0.6875rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .dash-tube__glass > span { transition: none; } }
 .dash-food .dash-tile__value { font-size: 2.125rem; }
-.dash-food__protein { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
-.dash-food__protein .font-mono-n { font-size: 0.9375rem; color: var(--foreground); }
 .dash-food__bar { display: flex; gap: 2px; block-size: 0.5rem; margin-block-start: 0.5rem; overflow: hidden; border-radius: 4px; background: color-mix(in srgb, var(--foreground) 10%, transparent); }
 .dash-food__bar > span { display: block; flex: none; block-size: 100%; background: var(--tone); }
-.dash-food__meals { display: flex; flex-wrap: wrap; gap: 0.25rem 0.875rem; margin-block-start: 0.5rem; font-size: 0.75rem; color: var(--muted); }
+.dash-food__meals { display: flex; flex-wrap: wrap; gap: 0.25rem 0.625rem; margin-block-start: 0.5rem; font-size: 0.75rem; color: var(--muted); }
 .dash-food__meals > span { display: inline-flex; align-items: center; gap: 0.3125rem; }
 .dash-food__dot { inline-size: 0.5rem; block-size: 0.5rem; border-radius: 50%; background: var(--tone); }
 /* A segment per exercise done today. */
