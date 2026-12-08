@@ -25,19 +25,8 @@ import {
   type PlanIcon,
 } from "@/lib/plan";
 import { dayRun, history, runWords, stepRun } from "@/lib/habits";
-import { validPlan } from "@/lib/weight";
-import {
-  caloriesWeek,
-  weightWeek,
-  compare,
-  learningWeek,
-  pctText,
-  topicsWeek,
-  liftedWeek,
-  pagesWeek,
-  todayIndex,
-  workoutsWeek,
-} from "@/lib/weekStats";
+import { goalUnits, readingTarget } from "@/lib/weekStats";
+import { macroTotalsByDate } from "@/lib/model";
 import { usePending } from "./ActionButton";
 import { PlanGlyph, toneOf } from "./plan/bits";
 import { FocusCard, PlanWelcome } from "./plan/PlanCard";
@@ -77,14 +66,11 @@ export function Dashboard({ tracker }: { tracker: Tracker }) {
       )}
       <div className="dash-tiles">
         {planned && <WeekTile tracker={tracker} plan={planned} />}
-        <WorkoutsTile tracker={tracker} />
-        <LiftedTile tracker={tracker} />
-        <LearningTile tracker={tracker} />
-        <WeightTile tracker={tracker} />
-        <ReadTile tracker={tracker} />
-        <KcalTodayTile tracker={tracker} />
-        <KcalAverageTile tracker={tracker} />
-        <CaloriesTile tracker={tracker} />
+        <FoodTodayTile tracker={tracker} />
+        <WorkoutTodayTile tracker={tracker} />
+        <WeightTodayTile tracker={tracker} />
+        <ReadTodayTile tracker={tracker} />
+        <LearningTodayTile tracker={tracker} />
       </div>
     </div>
   );
@@ -406,32 +392,6 @@ function DeltaChip({ d }: { d: Delta }) {
   );
 }
 
-/** Monday to today, as the tiles say it: "Mon–Thu", or "Mon" on a Monday. */
-function soFar(): string {
-  const t = todayIndex();
-  return t === 0 ? "Mon" : `Mon\u2013${WEEKDAY[weekdayOf(dateKey())]}`;
-}
-
-/**
- * The change from last week as a percentage chip. `want` says which way is
- * good; null when neither is.
- */
-function change(now: number, before: number, want: "up" | "down" | null): Delta | undefined {
-  if (!before || !now || now === before) return undefined;
-  const pct = Math.round(((now - before) / before) * 100);
-  if (pct === 0) return undefined;
-  const up = pct > 0;
-  return { text: `${Math.abs(pct)}%`, up, good: want == null ? null : up === (want === "up") };
-}
-
-/** Whether the weight plan is to lose: less is good. Null without a plan. */
-function losing(s: NonNullable<Tracker["state"]>): boolean | null {
-  const plan = validPlan(s.weightPlan);
-  const last = s.weights[s.weights.length - 1];
-  if (!plan) return null;
-  return plan.targetKg < (last?.kg ?? plan.startKg);
-}
-
 function Tile({
   href,
   icon,
@@ -575,268 +535,175 @@ function WeekTile({ tracker, plan }: { tracker: Tracker; plan: DayPlan }) {
   );
 }
 
-/* ------------------------------------------------- this week's numbers */
+/* ---------------------------------------------------- today's numbers */
 
-/** Monday to Sunday as small bars: days so far bright, today's letter bright, days ahead faint. */
-function DayBars({ days, label, avg }: { days: number[]; label: string; /** Drawn as a dashed line across the bars. */ avg?: number }) {
-  const t = todayIndex();
-  const hi = Math.max(1, ...days);
-  return (
-    <span className="day-mini" role="img" aria-label={label}>
-      <span className="day-mini__bars">
-        {days.map((v, i) => (
-          <span
-            key={i}
-            className={
-              "day-mini__bar" +
-              (i <= t && v > 0 ? " is-on" : "") +
-              (i === t ? " is-today" : "")
-            }
-            style={{
-              blockSize: `${v > 0 ? Math.max(12, (v / hi) * 100) : 10}%`,
-            }}
-          />
-        ))}
-        {avg ? <span className="day-mini__avg" style={{ insetBlockEnd: `${Math.min(100, (avg / hi) * 100)}%` }} aria-hidden /> : null}
-      </span>
-      <span className="day-mini__days" aria-hidden>
-        {"MTWTFSS".split("").map((d, i) => (
-          <span key={i} className={i === t ? "is-today" : undefined}>
-            {d}
-          </span>
-        ))}
-      </span>
-    </span>
-  );
-}
-
-function WorkoutsTile({ tracker }: { tracker: Tracker }) {
-  const w = workoutsWeek(tracker.state!);
-  return (
-    <Tile
-      tone="fit"
-      href="/fitness?view=training"
-      icon={<PlanGlyph icon="gym" />}
-      label="Workouts"
-      figure={w.total}
-      unit="this week"
-      line={compare(w.total, w.before)}
-    >
-      <DayBars days={w.days} label={`Workouts by day: ${w.days.join(", ")}`} />
-    </Tile>
-  );
-}
-
-function LiftedTile({ tracker }: { tracker: Tracker }) {
-  const w = liftedWeek(tracker.state!);
-  return (
-    <Tile
-      tone="fit"
-      href="/fitness?view=training"
-      icon={<PlanGlyph icon="gym" />}
-      label="Lifted"
-      figure={Math.round(w.total).toLocaleString()}
-      unit="kg"
-      line={compare(w.total, w.before, true)}
-    >
-      <DayBars
-        days={w.days}
-        label={`Kilograms lifted by day: ${w.days.map((v) => Math.round(v)).join(", ")}`}
-      />
-    </Tile>
-  );
-}
+const meter = (v: number, of: number) => (
+  <span className="dash-tile__meter" aria-hidden>
+    <span style={{ inlineSize: `${Math.min(100, of > 0 ? (v / of) * 100 : 0)}%` }} />
+  </span>
+);
 
 /**
- * Learning as percentages: how far all topics moved this week, then a row
- * per topic that moved, its bar grey up to where it stood on Monday and
- * blue for this week's part; under them, all topics together.
+ * Today's food as one wide card: kcal eaten large with protein beside it,
+ * how much of the budget is left, and the bar split by meal, a shade of the
+ * food colour each, with each meal's kcal under it.
  */
-function LearningTile({ tracker }: { tracker: Tracker }) {
-  const t = topicsWeek(tracker.state!);
-  const l = learningWeek(tracker.state!);
-  const moved = t.moved.slice(0, 3);
+function FoodTodayTile({ tracker }: { tracker: Tracker }) {
+  const s = tracker.state!;
+  const day = dateKey();
+  const eaten = s.calories.filter((c) => c.date === day);
+  const kcal = eaten.reduce((a, c) => a + c.kcal, 0);
+  const budget = s.calorieBudget;
+  const protein = Math.round(macroTotalsByDate(s.macros)[day]?.protein ?? 0);
+  const target = s.proteinTarget;
+  // Meals in the order their tags are kept; untagged entries last, as Other.
+  const meals = [...s.mealTags.map((t) => ({ id: t.id, name: t.name })), { id: "", name: "Other" }]
+    .map((m) => ({ ...m, kcal: eaten.filter((c) => (c.tagId && s.mealTags.some((t) => t.id === c.tagId) ? c.tagId : "") === m.id).reduce((a, c) => a + c.kcal, 0) }))
+    .filter((m) => m.kcal > 0);
+  const scale = Math.max(budget ?? 0, kcal) || 1;
+  const left = budget ? budget - kcal : 0;
   return (
-    <Tile
-      tone="learn"
-      href="/education"
-      icon={<PlanGlyph icon="learn" />}
-      label="Learning"
-      wide
-      figure={
-        t.all.gain > 0
-          ? `+${pctText(t.all.gain)}`
-          : moved.length
-            ? `${l.total}`
-            : pctText(t.all.pct)
-      }
-      unit={
-        t.all.gain > 0
-          ? "on your topics this week"
-          : moved.length
-            ? l.total === 1
-              ? "step this week"
-              : "steps this week"
-            : "of your topics done"
-      }
-      line={moved.length ? undefined : compare(l.total, l.before)}
-    >
-      {moved.length > 0 && (
-        <span className="dash-learn">
-          {moved.map((m) => (
-            <span key={m.id} className="dash-learn__topic">
-              <span className="dash-learn__row">
-                <span className="dash-learn__title">{m.title}</span>
-                <span className="dash-learn__gain">+{pctText(m.gain)}</span>
-                <span className="dash-learn__pct">{pctText(m.pct)}</span>
-              </span>
-              <span className="dash-learn__bar" aria-hidden>
-                <span
-                  className="dash-learn__was"
-                  style={{ inlineSize: `${Math.max(0, m.pct - m.gain)}%` }}
-                />
-                <span
-                  className="dash-learn__new"
-                  style={{ inlineSize: `${Math.max(1.5, m.gain)}%` }}
-                />
-              </span>
+    <Link href="/nutrition" className="dash-tile is-wide dash-food tone-food">
+      <span className="dash-tile__head">
+        <span className="dash-tile__label">
+          <span className="dash-tile__icon" aria-hidden>
+            <PlanGlyph icon="target" />
+          </span>
+          Eaten today
+        </span>
+        <span className="dash-food__left">
+          {budget ? (left >= 0 ? `${left.toLocaleString()} left of ${budget.toLocaleString()}` : `${(-left).toLocaleString()} over ${budget.toLocaleString()}`) : kcal ? "No budget set" : "Nothing logged yet"}
+        </span>
+      </span>
+      <span className="dash-food__figures">
+        <span className="dash-tile__figure">
+          <span className="dash-tile__value">{kcal.toLocaleString()}</span>
+          <span className="dash-tile__unit">kcal</span>
+        </span>
+        {(protein > 0 || target) && (
+          <span className="dash-food__protein">
+            <span className="font-mono-n">{protein}</span> {target ? `of ${target} g protein` : "g protein"}
+          </span>
+        )}
+      </span>
+      <span className="dash-food__bar" role="img" aria-label={meals.map((m) => `${m.name} ${m.kcal} kcal`).join(", ") || "Nothing eaten yet"}>
+        {meals.map((m, i) => (
+          <span key={m.id || "other"} style={{ inlineSize: `${(m.kcal / scale) * 100}%`, opacity: 1 - (i % 3) * 0.28 }} />
+        ))}
+      </span>
+      {meals.length > 0 && (
+        <span className="dash-food__meals">
+          {meals.map((m, i) => (
+            <span key={m.id || "other"}>
+              <span className="dash-food__dot" style={{ opacity: 1 - (i % 3) * 0.28 }} aria-hidden />
+              {m.name} <span className="font-mono-n">{m.kcal.toLocaleString()}</span>
             </span>
           ))}
-          {tracker.state!.paths.length > 0 && (
-            <span className="dash-learn__all">
-              <span>All topics</span>
-              <span className="dash-learn__all-n">
-                {pctText(t.all.pct)} done
-              </span>
-            </span>
-          )}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** Today's workout: its minutes and volume, a segment per exercise; under way; or none yet. */
+function WorkoutTodayTile({ tracker }: { tracker: Tracker }) {
+  const s = tracker.state!;
+  const day = dateKey();
+  const done = s.workoutSessions.filter((x) => x.date === day);
+  const last = done[done.length - 1];
+  const live = s.activeWorkout;
+  const kg = done.reduce((a, x) => a + (x.total || 0), 0);
+  const min = done.reduce((a, x) => a + (x.minutes || 0), 0);
+  const exercises = done.reduce((a, x) => a + (x.exercises?.length ?? 0), 0);
+  return (
+    <Tile
+      tone="fit"
+      href="/fitness?view=training"
+      icon={<PlanGlyph icon="gym" />}
+      label="Workout"
+      figure={live ? "Going" : last ? (min ? min : "Done") : "–"}
+      unit={!live && last && min ? "min" : undefined}
+      line={
+        live
+          ? `${live.name}, under way`
+          : last
+            ? [done.length > 1 ? `${done.length} workouts` : last.name, kg ? `${Math.round(kg).toLocaleString()} kg` : null].filter(Boolean).join(" \u00b7 ")
+            : "None yet today"
+      }
+    >
+      {exercises > 0 && !live && (
+        <span className="dash-segs" aria-hidden>
+          {Array.from({ length: exercises }, (_, i) => (
+            <span key={i} />
+          ))}
         </span>
       )}
     </Tile>
   );
 }
 
-/** Pages read, Monday to today, against the same days last week. */
-function ReadTile({ tracker }: { tracker: Tracker }) {
-  const w = pagesWeek(tracker.state!);
+/** Pages read today against the pages a day the open tracks ask for. */
+function ReadTodayTile({ tracker }: { tracker: Tracker }) {
+  const s = tracker.state!;
+  const day = dateKey();
+  const pages = s.readingSessions.filter((x) => x.date === day).reduce((a, x) => a + Math.max(0, x.pages), 0);
+  const target = readingTarget(s);
+  const lastRead = s.readingSessions.filter((x) => x.date === day).slice(-1)[0];
+  const book = lastRead ? s.books.find((b) => b.id === lastRead.bookId) : s.books.find((b) => b.status === "active");
   return (
     <Tile
       tone="read"
       href="/education"
       icon={<PlanGlyph icon="book" />}
       label="Read"
-      figure={w.total}
-      unit="pages"
-      figureNote={soFar()}
-      beside={{ value: w.before, label: "last week" }}
-      delta={change(w.total, w.before, "up")}
-    />
-  );
-}
-
-function KcalTodayTile({ tracker }: { tracker: Tracker }) {
-  const s = tracker.state!;
-  const w = caloriesWeek(s);
-  const today = w.days[todayIndex()] ?? 0;
-  const budget = s.calorieBudget;
-  const left = budget ? budget - today : 0;
-  return (
-    <Tile
-      tone="food"
-      href="/nutrition"
-      icon={<PlanGlyph icon="target" />}
-      label="Eaten today"
-      figure={today.toLocaleString()}
-      unit="kcal"
-      line={
-        budget
-          ? left >= 0
-            ? `${left.toLocaleString()} left of ${budget.toLocaleString()}`
-            : `${(-left).toLocaleString()} over ${budget.toLocaleString()}`
-          : today
-            ? "No budget set"
-            : "Nothing logged yet"
-      }
+      figure={pages}
+      unit={target ? `of ${target} pages` : pages === 1 ? "page" : "pages"}
+      line={book ? book.title : pages ? "today" : "Nothing read yet"}
     >
-      {budget ? (
-        <span className="dash-tile__meter" aria-hidden>
-          <span style={{ inlineSize: `${Math.min(100, (today / budget) * 100)}%` }} />
-        </span>
-      ) : null}
+      {target ? meter(pages, target) : null}
     </Tile>
   );
 }
 
-/** This week's calories a day, over the days logged, with a bar per day and the average dashed across them. */
-function KcalAverageTile({ tracker }: { tracker: Tracker }) {
+/** Learning steps counted today, and the last one's goal. */
+function LearningTodayTile({ tracker }: { tracker: Tracker }) {
   const s = tracker.state!;
-  const w = caloriesWeek(s);
+  const day = dateKey();
+  const log = (s.learningLog ?? []).filter((e) => e.date === day).sort((a, b) => a.at - b.at);
+  const n = log.reduce((a, e) => a + (e.amount || 1), 0);
+  const last = log[log.length - 1];
+  const goal = last ? s.goals.find((g) => g.id === last.goalId) : undefined;
+  const title = goal ? goal.title.split(" \u00b7 ").slice(-1)[0] : "";
+  const u = goal ? goalUnits(goal) : null;
   return (
     <Tile
-      tone="food"
-      href="/nutrition"
-      icon={<PlanGlyph icon="target" />}
-      label="Daily average"
-      figure={w.avg ? w.avg.toLocaleString() : "–"}
-      unit="kcal"
-      line={
-        s.calorieBudget
-          ? `${soFar()}, budget ${s.calorieBudget.toLocaleString()}`
-          : `${w.logged} day${w.logged === 1 ? "" : "s"} logged`
-      }
+      tone="learn"
+      href="/education"
+      icon={<PlanGlyph icon="learn" />}
+      label="Learning"
+      figure={n}
+      unit={n === 1 ? "step" : "steps"}
+      line={title || "None yet today"}
     >
-      <DayBars days={w.days} avg={w.avg} label={`Calories by day: ${w.days.join(", ")}; average ${w.avg}`} />
+      {u && u.total > 0 ? meter(u.done, u.total) : null}
     </Tile>
   );
 }
 
-/** Calories eaten, Monday to today, against last week by the same day. */
-function CaloriesTile({ tracker }: { tracker: Tracker }) {
+/** This morning's weigh-in, if there is one today. */
+function WeightTodayTile({ tracker }: { tracker: Tracker }) {
   const s = tracker.state!;
-  const w = caloriesWeek(s);
-  const day = WEEKDAY[weekdayOf(dateKey())];
-  const diff = w.total - w.before;
-  return (
-    <Tile
-      tone="food"
-      wide
-      href="/nutrition"
-      icon={<PlanGlyph icon="target" />}
-      label="Calories so far"
-      figure={w.total ? w.total.toLocaleString() : "–"}
-      unit="kcal"
-      figureNote={soFar()}
-      beside={{ value: w.before ? w.before.toLocaleString() : "–", label: "last week" }}
-      delta={change(w.total, w.before, losing(s) ? "down" : null)}
-      line={
-        w.total && w.before && diff !== 0
-          ? `${Math.abs(diff).toLocaleString()} ${diff < 0 ? "fewer" : "more"} than by ${day} last week`
-          : undefined
-      }
-    />
-  );
-}
-
-function WeightTile({ tracker }: { tracker: Tracker }) {
-  const s = tracker.state!;
-  const w = weightWeek(s);
-  const d = w.now != null && w.before != null ? Math.round((w.now - w.before) * 10) / 10 : null;
+  const day = dateKey();
+  const w = [...s.weights].reverse().find((x) => x.date === day);
   return (
     <Tile
       tone="body"
       href="/fitness?view=weight"
       icon={<PlanGlyph icon="target" />}
       label="Weight"
-      figure={w.now != null ? w.now.toFixed(1) : "–"}
+      figure={w ? w.kg.toFixed(1) : "–"}
       unit="kg"
-      figureNote={w.n ? (w.n === 1 ? "1 weigh-in" : `median of ${w.n}`) : "none yet"}
-      beside={{ value: w.before != null ? w.before.toFixed(1) : "–", label: "last week" }}
-      delta={
-        d == null
-          ? undefined
-          : { text: d === 0 ? "±0 kg" : `${Math.abs(d).toFixed(1)} kg`, up: d > 0, good: d === 0 ? null : losing(s) == null ? null : (d < 0) === losing(s) }
-      }
+      line={w ? "Weighed today" : "Not weighed yet today"}
     />
   );
 }
-
