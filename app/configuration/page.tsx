@@ -14,6 +14,7 @@ import {
   ArrowDown,
   BarChart3,
   Water,
+  Moonlight,
   BookOpen,
   CheckCircle2,
   ChevronLeft,
@@ -305,6 +306,11 @@ function PageBody({ id, tracker }: { id: PageId; tracker: Tracker }) {
                 <span className="settings-icon" aria-hidden><Water /></span>
                 <span className="flex-1">Water target</span>
                 <Stepper label="Water target" value={s.waterTarget} step={250} start={2500} unit="ml" onChange={(v) => tracker.setWaterTarget(v)} />
+              </li>
+              <li className="group-row">
+                <span className="settings-icon" aria-hidden><Moonlight /></span>
+                <span className="flex-1">Sleep target</span>
+                <Stepper label="Sleep target" value={s.sleepTarget} step={0.5} start={8} unit="h" onChange={(v) => tracker.setSleepTarget(v)} />
               </li>
               <li className="settings-chips">
                 <span className="text-[13px] text-[var(--muted)]">Meal tags</span>

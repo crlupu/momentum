@@ -650,6 +650,21 @@ export function lastPerformed(
 }
 
 /** A protein / fibre log entry. Either field may be omitted. */
+/**
+ * A night's sleep, kept on the day it ended: when you went to bed and woke
+ * up ("HH:MM", bed often the evening before) and the minutes between.
+ */
+export type SleepEntry = { id: string; date: string; bed: string; wake: string; minutes: number };
+
+/** Minutes from bed to wake, across midnight: 23:40 to 07:05 is 445. */
+export function sleepMinutes(bed: string, wake: string): number {
+  const m = (t: string) => {
+    const [h, mm] = t.split(":").map(Number);
+    return (h || 0) * 60 + (mm || 0);
+  };
+  return (m(wake) - m(bed) + 1440) % 1440;
+}
+
 /** A drink of water, in millilitres; several a day, the day's total is their sum. */
 export type WaterEntry = { id: string; date: string; ml: number; at: number };
 
@@ -699,6 +714,10 @@ export type TrackerState = {
   water?: WaterEntry[];
   /** Daily water target, in millilitres. */
   waterTarget?: number;
+  /** Nights slept, one a day. */
+  sleep?: SleepEntry[];
+  /** Hours of sleep to aim for. */
+  sleepTarget?: number;
   /** Learning sessions: each +1 on a goal or one of its parts, with an optional note. */
   learningLog: LearningEntry[];
   /** Set once goals were taken out of their topics into General. See flattenLearning. */
@@ -941,6 +960,7 @@ export const DEFAULT_STATE: TrackerState = {
   mealTags: DEFAULT_MEAL_TAGS,
   macros: [],
   water: [],
+  sleep: [],
   workouts: [],
   workoutSessions: [],
   activeWorkout: null,
@@ -1316,6 +1336,12 @@ export function migrate(raw: unknown): TrackerState {
           .map((e) => ({ id: typeof e.id === "string" ? e.id : uid(), date: e.date as string, ml: Math.round(e.ml as number), at: typeof e.at === "number" ? e.at : 0 }))
       : [],
     waterTarget: positive(s.waterTarget),
+    sleep: Array.isArray(s.sleep)
+      ? (s.sleep as Array<Record<string, unknown>>)
+          .filter((e) => typeof e.date === "string" && typeof e.bed === "string" && typeof e.wake === "string")
+          .map((e) => ({ id: typeof e.id === "string" ? e.id : uid(), date: e.date as string, bed: e.bed as string, wake: e.wake as string, minutes: sleepMinutes(e.bed as string, e.wake as string) }))
+      : [],
+    sleepTarget: typeof s.sleepTarget === "number" && s.sleepTarget > 0 && s.sleepTarget <= 16 ? s.sleepTarget : undefined,
     learningLog: Array.isArray(s.learningLog)
       ? (s.learningLog as Array<Record<string, unknown>>)
           .filter((e) => typeof e.goalId === "string" && typeof e.date === "string" && typeof e.amount === "number")
