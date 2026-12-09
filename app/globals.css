@@ -6636,7 +6636,21 @@ button.measure-table__row { cursor: pointer; border-block-start: 0.5px solid var
 .dash-water__glass { flex: none; inline-size: 2.25rem; block-size: 3.125rem; overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
 .dash-water__glass g { transition: transform 500ms ease; }
 .dash-water__glass path { fill: color-mix(in srgb, var(--tone) 40%, #fff); }
+.dash-water__open { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-inline-size: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .dash-water__text { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; }
+.dash-water__set { font-size: 0.75rem; font-weight: 600; color: var(--accent); }
+.dash-water__glass.is-big { inline-size: 3.5rem; block-size: 4.875rem; border-radius: 14px; }
+/* The water sheet: the glass large, the goal, sizes, today's drinks. */
+.water-sheet { display: flex; flex-direction: column; gap: 1rem; }
+.water-sheet__top { display: flex; align-items: center; gap: 1rem; }
+.water-sheet__figure { font-size: 1.125rem; }
+.water-sheet__figure .font-mono-n { font-size: 2rem; font-weight: 300; }
+.water-sheet__goal { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-size: 0.9375rem; }
+.water-sheet__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.water-sheet__list li { display: flex; align-items: center; gap: 0.875rem; min-block-size: 2.75rem; border-block-start: 1px solid var(--separator); font-size: 0.9375rem; }
+.water-sheet__list li > .font-mono-n { color: var(--muted); }
+.water-sheet__remove { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.water-sheet__remove svg { inline-size: 1.125rem; block-size: 1.125rem; fill: currentColor; }
 .dash-water__label { font-size: 0.8125rem; color: var(--muted); }
 .dash-water__figure { overflow: hidden; font-size: 0.9375rem; white-space: nowrap; text-overflow: ellipsis; }
 .dash-water__of { font-size: 0.75rem; color: var(--muted); }

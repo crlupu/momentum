@@ -32,7 +32,7 @@ import { SleepForm, hoursText, litres, usualSleep } from "./QuickAdd";
 import { Modal } from "./Modal";
 import { PlanGlyph, toneOf } from "./plan/bits";
 import { FocusCard, PlanWelcome } from "./plan/PlanCard";
-import { Check, ChevronDown, ChevronRight, Moonlight } from "./icons";
+import { Check, ChevronDown, ChevronRight, Minus, Moonlight, Plus, X as Close } from "./icons";
 import type { Tone } from "./sections";
 
 /**
@@ -640,34 +640,111 @@ function WaterStrip({ tracker }: { tracker: Tracker }) {
   const today = (s.water ?? []).filter((w) => w.date === day);
   const ml = today.reduce((a, w) => a + w.ml, 0);
   const target = s.waterTarget;
-  const f = target ? Math.min(1, ml / target) : ml > 0 ? 0.5 : 0;
   const last = today.reduce((a, w) => Math.max(a, w.at), 0);
-  const at = last ? new Date(last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+  const at = last ? clock(last) : null;
   const { pending, run } = usePending();
+  const [open, setOpen] = useState(false);
   return (
     <div className="dash-water">
-      <svg className="dash-water__glass" viewBox="0 0 40 56" aria-hidden>
-        <g style={{ transform: `translateY(${56 * (1 - f)}px)` }}>
-          <path d="M0 4 q10 -5 20 0 t20 0 V80 H0z" />
-        </g>
-      </svg>
-      <div className="dash-water__text">
-        <span className="dash-water__label">Water</span>
-        <span className="dash-water__figure">
-          <span className="font-mono-n">{litres(ml)}</span>
-          <span className="dash-water__of">
-            {target ? ` of ${litres(target)} L` : " L"}
-            {at ? ` \u00b7 last at ${at}` : ""}
+      <button type="button" className="dash-water__open" onClick={() => setOpen(true)} aria-label={target ? `Water: ${litres(ml)} of ${litres(target)} litres; open` : "Water: set a daily goal"}>
+        <WaterGlass ml={ml} target={target} />
+        <span className="dash-water__text">
+          <span className="dash-water__label">Water</span>
+          <span className="dash-water__figure">
+            <span className="font-mono-n">{litres(ml)}</span>
+            <span className="dash-water__of">
+              {target ? ` of ${litres(target)} L` : " L"}
+              {at ? ` \u00b7 last at ${at}` : ""}
+            </span>
           </span>
+          {!target && <span className="dash-water__set">Set a daily goal</span>}
         </span>
-      </div>
+      </button>
       <button type="button" className="dash-water__add" disabled={pending} onClick={() => void run(() => tracker.addWater(250))} aria-label="Log 250 ml of water">
         + 250
       </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Water">
+        {open && <WaterSheet tracker={tracker} />}
+      </Modal>
     </div>
   );
 }
 
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** A glass whose water rises in proportion to what's logged of the goal; empty without a goal. */
+function WaterGlass({ ml, target, big }: { ml: number; target?: number; big?: boolean }) {
+  const f = target ? Math.min(1, ml / target) : 0;
+  // The wave's crest sits at the fill line; full, it reaches the rim.
+  return (
+    <svg className={"dash-water__glass" + (big ? " is-big" : "")} viewBox="0 0 40 56" aria-hidden>
+      <g style={{ transform: `translateY(${(56 + 3) * (1 - f) - 3}px)` }}>
+        <path d="M0 4 q10 -5 20 0 t20 0 V80 H0z" />
+      </g>
+    </svg>
+  );
+}
+
+/**
+ * Water for today, opened from the strip: the glass large with how much of
+ * the goal is drunk, the daily goal to set, a glass in one tap, and today's
+ * drinks, each removable.
+ */
+function WaterSheet({ tracker }: { tracker: Tracker }) {
+  const s = tracker.state!;
+  const day = dateKey();
+  const today = (s.water ?? []).filter((w) => w.date === day).sort((a, b) => b.at - a.at);
+  const ml = today.reduce((a, w) => a + w.ml, 0);
+  const target = s.waterTarget;
+  const step = 250;
+  return (
+    <div className="water-sheet tone-food">
+      <div className="water-sheet__top">
+        <WaterGlass ml={ml} target={target} big />
+        <div>
+          <div className="water-sheet__figure">
+            <span className="font-mono-n">{litres(ml)}</span> <span className="dash-water__of">{target ? `of ${litres(target)} L` : "L today"}</span>
+          </div>
+          <div className="dash-water__of">{target ? (ml >= target ? "Goal reached" : `${litres(target - ml)} L to go, ${Math.round((ml / target) * 100)}%`) : "Set a goal to fill the glass"}</div>
+        </div>
+      </div>
+      <div className="water-sheet__goal">
+        <span>Daily goal</span>
+        <span className="settings-stepper" role="group" aria-label="Daily water goal">
+          <button type="button" aria-label="Less water goal" disabled={!target} onClick={() => void tracker.setWaterTarget(target && target - step > 0 ? target - step : null)}>
+            <Minus aria-hidden />
+          </button>
+          <span className="settings-stepper__value font-mono-n" aria-live="polite">
+            {target ? `${litres(target)} L` : "Not set"}
+          </span>
+          <button type="button" aria-label="More water goal" onClick={() => void tracker.setWaterTarget(target ? target + step : 2500)}>
+            <Plus aria-hidden />
+          </button>
+        </span>
+      </div>
+      <div className="quick__sizes" role="group" aria-label="Log a drink">
+        {[150, 250, 500, 750].map((v) => (
+          <button key={v} type="button" className="quick__size" onClick={() => void tracker.addWater(v)}>
+            + {v}
+          </button>
+        ))}
+      </div>
+      {today.length > 0 && (
+        <ul className="water-sheet__list">
+          {today.map((w) => (
+            <li key={w.id}>
+              <span className="font-mono-n">{clock(w.at)}</span>
+              <span className="flex-1">{w.ml} ml</span>
+              <button type="button" className="water-sheet__remove" onClick={() => void tracker.removeWaterEntry(w.id)} aria-label={`Remove ${w.ml} ml at ${clock(w.at)}`}>
+                <Close aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 /** A clock time as minutes along the night line, 21:00 to 09:00, as 0 to 1. */
 const onNight = (t: string) => {
