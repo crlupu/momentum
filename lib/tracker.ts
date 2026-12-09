@@ -60,6 +60,7 @@ import {
   pathGoals,
   positiveNumber,
   uid,
+  sleepMinutes,
   withTopicCategory,
 } from "./model";
 import type {
@@ -1846,6 +1847,22 @@ export function useTracker() {
 
     removeWaterEntry: (id: string) =>
       commit((s) => ({ ...s, water: (s.water ?? []).filter((e) => e.id !== id) })),
+
+    /** Logs last night: bed and wake times ("HH:MM"), kept on today; a second log today replaces it. */
+    logSleep: (bed: string, wake: string) =>
+      commit((s) => {
+        const ok = (t: string) => /^\d{1,2}:\d{2}$/.test(t);
+        if (!ok(bed) || !ok(wake)) return s;
+        const day = dateKey();
+        const entry = { id: uid(), date: day, bed, wake, minutes: sleepMinutes(bed, wake) };
+        return { ...s, sleep: [...(s.sleep ?? []).filter((e) => e.date !== day), entry].sort((a, b) => a.date.localeCompare(b.date)) };
+      }),
+
+    setSleepTarget: (hours: number | null) =>
+      commit((s) => ({
+        ...s,
+        sleepTarget: hours != null && Number.isFinite(hours) && hours > 0 && hours <= 16 ? Math.round(hours * 2) / 2 : undefined,
+      })),
 
     setWaterTarget: (ml: number | null) =>
       commit((s) => ({

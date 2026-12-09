@@ -28,10 +28,11 @@ import { dayRun, history, runWords, stepRun } from "@/lib/habits";
 import { goalUnits, readingTarget } from "@/lib/weekStats";
 import { macroTotalsByDate } from "@/lib/model";
 import { usePending } from "./ActionButton";
-import { litres } from "./QuickAdd";
+import { SleepForm, hoursText, litres, usualSleep } from "./QuickAdd";
+import { Modal } from "./Modal";
 import { PlanGlyph, toneOf } from "./plan/bits";
 import { FocusCard, PlanWelcome } from "./plan/PlanCard";
-import { Check, ChevronDown, ChevronRight } from "./icons";
+import { Check, ChevronDown, ChevronRight, Moonlight } from "./icons";
 import type { Tone } from "./sections";
 
 /**
@@ -68,6 +69,7 @@ export function Dashboard({ tracker }: { tracker: Tracker }) {
       <div className="dash-tiles">
         {planned && <WeekTile tracker={tracker} plan={planned} />}
         <FoodTodayTile tracker={tracker} />
+        <SleepTile tracker={tracker} />
         <WorkoutTodayTile tracker={tracker} />
         <WeightTodayTile tracker={tracker} />
         <ReadTodayTile tracker={tracker} />
@@ -666,6 +668,73 @@ function WaterStrip({ tracker }: { tracker: Tracker }) {
   );
 }
 
+
+/** A clock time as minutes along the night line, 21:00 to 09:00, as 0 to 1. */
+const onNight = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return Math.min(1, Math.max(0, (((h * 60 + m - 21 * 60) + 1440) % 1440) / 720));
+};
+
+/**
+ * Last night: hours and minutes slept, bed and wake times, and the night as
+ * a bar on a 21:00 to 09:00 line with the usual bedtime dashed. A tap opens
+ * the sleep log, to log it or change it.
+ */
+function SleepTile({ tracker }: { tracker: Tracker }) {
+  const s = tracker.state!;
+  const [open, setOpen] = useState(false);
+  const night = (s.sleep ?? []).find((e) => e.date === dateKey());
+  const usual = usualSleep(s);
+  const target = s.sleepTarget;
+  const a = night ? onNight(night.bed) : 0;
+  const b = night ? onNight(night.wake) : 0;
+  return (
+    <>
+      <button type="button" className="dash-tile is-wide dash-sleep tone-body" onClick={() => setOpen(true)} aria-label={night ? `Sleep last night: ${hoursText(night.minutes)}, change it` : "Log last night's sleep"}>
+        <span className="dash-tile__head">
+          <span className="dash-tile__label">
+            <span className="dash-tile__icon" aria-hidden>
+              <Moonlight />
+            </span>
+            Sleep, last night
+          </span>
+          {target ? <span className="dash-food__left">target {target} h</span> : null}
+        </span>
+        <span className="dash-sleep__figures">
+          <span className="dash-tile__figure">
+            {night ? (
+              <>
+                <span className="dash-tile__value">{Math.floor(night.minutes / 60)}</span>
+                <span className="dash-tile__unit">h</span>
+                {night.minutes % 60 ? (
+                  <>
+                    <span className="dash-tile__value">{night.minutes % 60}</span>
+                    <span className="dash-tile__unit">min</span>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              <span className="dash-tile__value">–</span>
+            )}
+          </span>
+          <span className="dash-sleep__times">{night ? `${night.bed} \u2192 ${night.wake}` : "Tap to log it"}</span>
+        </span>
+        <span className="dash-sleep__line" aria-hidden>
+          {night && b > a && <span className="dash-sleep__night" style={{ insetInlineStart: `${a * 100}%`, inlineSize: `${(b - a) * 100}%` }} />}
+          {(s.sleep ?? []).length > 1 && <span className="dash-sleep__usual" style={{ insetInlineStart: `${onNight(usual.bed) * 100}%` }} />}
+        </span>
+        <span className="dash-sleep__hours" aria-hidden>
+          {["21", "00", "03", "06", "09"].map((h) => (
+            <span key={h}>{h}</span>
+          ))}
+        </span>
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Sleep">
+        {open && <SleepForm tracker={tracker} onDone={() => setOpen(false)} />}
+      </Modal>
+    </>
+  );
+}
 
 /** Today's workout: its minutes and volume, a segment per exercise; under way; or none yet. */
 function WorkoutTodayTile({ tracker }: { tracker: Tracker }) {

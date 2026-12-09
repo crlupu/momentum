@@ -9,22 +9,22 @@ import { useFlow } from "./books/flowContext";
 import { PlanGlyph } from "./plan/bits";
 import { InsertRow } from "./InsertRow";
 import { WeeklyTaskForm } from "./WeeklyTasks";
-import { Apple, Water, BookOpen, Check, ChevronLeft, ChevronRight, Dumbbell, Minus, Play, Plus, Repeat, Scale, TaskDone } from "./icons";
+import { Apple, Water, Moonlight, BookOpen, Check, ChevronLeft, ChevronRight, Dumbbell, Minus, Play, Plus, Repeat, Scale, TaskDone } from "./icons";
 import { Tracker, dateKey } from "@/lib/tracker";
 import { daysBetween, nextOfGoal, planOf, stepsOn } from "@/lib/plan";
 import * as R from "@/lib/reading";
 import { routines } from "@/lib/routines";
 import { categoryIcon, doneThisWeek, weeklyTasksOf } from "@/lib/weekly";
-import type { TrackerState } from "@/lib/model";
+import { sleepMinutes, type TrackerState } from "@/lib/model";
 import type { Tone } from "./sections";
 
 /** Each kind's area colour, as on Today. */
-const ADD_TONE: Partial<Record<string, Tone>> = { todo: "todo", weight: "body", pages: "read", workout: "fit", meal: "food", water: "food", weekly: "habit" };
+const ADD_TONE: Partial<Record<string, Tone>> = { todo: "todo", weight: "body", pages: "read", workout: "fit", meal: "food", water: "food", sleep: "body", weekly: "habit" };
 
 /** What a logged thing was, and how to take it back for a few seconds. */
 export type Toast = { text: string; undo?: Partial<TrackerState> };
 
-type View = "menu" | "todo" | "weight" | "meal" | "water" | "weekly" | "books" | "workouts";
+type View = "menu" | "todo" | "weight" | "meal" | "water" | "sleep" | "weekly" | "books" | "workouts";
 
 /**
  * The tab bar's +: log anything from any screen without leaving it. The
@@ -39,7 +39,7 @@ export function QuickAdd({ tracker, open, onClose, onToast }: { tracker: Tracker
     onClose();
     setView("menu");
   };
-  const titles: Record<View, string> = { menu: "Add", todo: "To-do", weight: "Weigh-in", meal: "Meal", water: "Water", weekly: "Weekly tasks", books: "Which book?", workouts: "Which workout?" };
+  const titles: Record<View, string> = { menu: "Add", todo: "To-do", weight: "Weigh-in", meal: "Meal", water: "Water", sleep: "Sleep", weekly: "Weekly tasks", books: "Which book?", workouts: "Which workout?" };
   return (
     <Modal open={open} onClose={close} title={titles[view]}>
       {open && tracker.state && (
@@ -54,6 +54,7 @@ export function QuickAdd({ tracker, open, onClose, onToast }: { tracker: Tracker
           {view === "weight" && <WeightForm tracker={tracker} onDone={close} onToast={onToast} />}
           {view === "meal" && <MealForm tracker={tracker} onDone={close} onToast={onToast} />}
           {view === "water" && <WaterForm tracker={tracker} onDone={close} onToast={onToast} />}
+          {view === "sleep" && <SleepForm tracker={tracker} onDone={close} onToast={onToast} />}
           {view === "weekly" && <WeeklyList tracker={tracker} />}
           {view === "books" && <BookPicker tracker={tracker} onClose={close} />}
           {view === "workouts" && <WorkoutPicker tracker={tracker} onClose={close} />}
@@ -70,6 +71,7 @@ function Menu({ tracker, onView, onClose, onToast }: { tracker: Tracker; onView:
   const lastKg = [...s.weights].sort((a, b) => a.date.localeCompare(b.date)).pop()?.kg;
   const books = openBooks(s);
   const kcalToday = s.calories.filter((c) => c.date === today).reduce((a, c) => a + c.kcal, 0);
+  const slept = (s.sleep ?? []).find((e) => e.date === today);
   const waterToday = (s.water ?? []).filter((w) => w.date === today).reduce((a, w) => a + w.ml, 0);
   const weekly = weeklyTasksOf(s);
   const startable = s.workouts.filter((w) => w.exercises.length > 0);
@@ -93,6 +95,7 @@ function Menu({ tracker, onView, onClose, onToast }: { tracker: Tracker; onView:
     },
     { key: "workout", icon: <Dumbbell />, title: "Workout", hint: s.activeWorkout ? "Resume" : startable.length === 1 ? startable[0].name : `${startable.length} workouts`, disabled: !s.activeWorkout && !startable.length, onPress: goWorkout },
     { key: "meal", icon: <Apple />, title: "Meal", hint: s.calorieBudget ? `${Math.max(0, s.calorieBudget - kcalToday).toLocaleString()} left` : undefined, onPress: () => onView("meal") },
+    { key: "sleep", icon: <Moonlight />, title: "Sleep", hint: slept ? `${hoursText(slept.minutes)} last night` : "Last night", onPress: () => onView("sleep") },
     { key: "water", icon: <Water />, title: "Water", hint: waterToday ? `${litres(waterToday)} L today` : undefined, onPress: () => onView("water") },
     {
       key: "weekly",
@@ -122,7 +125,71 @@ function Menu({ tracker, onView, onClose, onToast }: { tracker: Tracker; onView:
   );
 }
 
-type AddKey = "todo" | "weight" | "pages" | "workout" | "meal" | "water" | "weekly";
+type AddKey = "todo" | "weight" | "pages" | "workout" | "meal" | "water" | "sleep" | "weekly";
+
+/** Minutes as hours and minutes: "7 h 25", "8 h". */
+export const hoursText = (min: number) => `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60}` : ""}`;
+
+/** The usual bed and wake times: the middle of the last fortnight's nights, else 23:00 and 07:00. */
+export function usualSleep(s: TrackerState): { bed: string; wake: string } {
+  const recent = (s.sleep ?? []).slice(-14);
+  if (!recent.length) return { bed: "23:00", wake: "07:00" };
+  // Bedtimes counted from noon, so 23:30 and 00:30 sit next to each other.
+  const mins = (t: string, from: number) => {
+    const [h, m] = t.split(":").map(Number);
+    return ((h * 60 + m - from) + 1440) % 1440;
+  };
+  const mid = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  const back = (v: number, from: number) => {
+    const t = (v + from) % 1440;
+    return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  };
+  return { bed: back(mid(recent.map((e) => mins(e.bed, 720))), 720), wake: back(mid(recent.map((e) => mins(e.wake, 0))), 0) };
+}
+
+/**
+ * Last night: when you went to bed and woke up, filled with today's log if
+ * there is one, else your usual times, so most mornings it's just Log.
+ */
+export function SleepForm({ tracker, onDone, onToast }: { tracker: Tracker; onDone: () => void; onToast?: (t: Toast) => void }) {
+  const s = tracker.state!;
+  const { pending, run } = usePending();
+  const logged = (s.sleep ?? []).find((e) => e.date === dateKey());
+  const usual = usualSleep(s);
+  const [bed, setBed] = useState(logged?.bed ?? usual.bed);
+  const [wake, setWake] = useState(logged?.wake ?? usual.wake);
+  const min = sleepMinutes(bed, wake);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const before = s.sleep ?? [];
+    void run(async () => {
+      const ok = await tracker.logSleep(bed, wake);
+      if (ok) {
+        onToast?.({ text: `Logged ${hoursText(min)} of sleep`, undo: { sleep: before } });
+        onDone();
+      }
+      return ok;
+    });
+  };
+  return (
+    <form onSubmit={submit} className="quick__form">
+      <div className="sleep-times">
+        <label className="macro-field">
+          <span className="macro-field__label">Went to bed</span>
+          <input type="time" value={bed} onChange={(e) => setBed(e.target.value)} aria-label="Went to bed" required />
+        </label>
+        <label className="macro-field">
+          <span className="macro-field__label">Woke up</span>
+          <input type="time" value={wake} onChange={(e) => setWake(e.target.value)} aria-label="Woke up" required />
+        </label>
+      </div>
+      <p className="quick__note">{hoursText(min)}{min % 60 ? " min" : ""}, last night</p>
+      <button type="submit" className="pill-link pill-link--primary quick__save" disabled={pending || !bed || !wake}>
+        {logged ? "Update" : "Log"}
+      </button>
+    </form>
+  );
+}
 
 /** Millilitres as litres, to two places without trailing zeros: 1.25, 0.5, 2. */
 export const litres = (ml: number) => String(Math.round(ml / 10) / 100);
