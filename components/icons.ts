@@ -73,6 +73,7 @@ export {
   MdNotes as Notes,
   MdFitnessCenter as Dumbbell,
   MdRestaurant as Apple,
+  MdLocalDrink as Water,
   MdMenuBook as BookOpen,
   MdOutlineMonitorWeight as Scale,
   MdTaskAlt as TaskDone,

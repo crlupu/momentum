@@ -9,7 +9,7 @@ import { useFlow } from "./books/flowContext";
 import { PlanGlyph } from "./plan/bits";
 import { InsertRow } from "./InsertRow";
 import { WeeklyTaskForm } from "./WeeklyTasks";
-import { Apple, BookOpen, Check, ChevronLeft, ChevronRight, Dumbbell, Minus, Play, Plus, Repeat, Scale, TaskDone } from "./icons";
+import { Apple, Water, BookOpen, Check, ChevronLeft, ChevronRight, Dumbbell, Minus, Play, Plus, Repeat, Scale, TaskDone } from "./icons";
 import { Tracker, dateKey } from "@/lib/tracker";
 import { daysBetween, nextOfGoal, planOf, stepsOn } from "@/lib/plan";
 import * as R from "@/lib/reading";
@@ -19,12 +19,12 @@ import type { TrackerState } from "@/lib/model";
 import type { Tone } from "./sections";
 
 /** Each kind's area colour, as on Today. */
-const ADD_TONE: Partial<Record<string, Tone>> = { todo: "todo", weight: "body", pages: "read", workout: "fit", meal: "food", weekly: "habit" };
+const ADD_TONE: Partial<Record<string, Tone>> = { todo: "todo", weight: "body", pages: "read", workout: "fit", meal: "food", water: "food", weekly: "habit" };
 
 /** What a logged thing was, and how to take it back for a few seconds. */
 export type Toast = { text: string; undo?: Partial<TrackerState> };
 
-type View = "menu" | "todo" | "weight" | "meal" | "weekly" | "books" | "workouts";
+type View = "menu" | "todo" | "weight" | "meal" | "water" | "weekly" | "books" | "workouts";
 
 /**
  * The tab bar's +: log anything from any screen without leaving it. The
@@ -39,7 +39,7 @@ export function QuickAdd({ tracker, open, onClose, onToast }: { tracker: Tracker
     onClose();
     setView("menu");
   };
-  const titles: Record<View, string> = { menu: "Add", todo: "To-do", weight: "Weigh-in", meal: "Meal", weekly: "Weekly tasks", books: "Which book?", workouts: "Which workout?" };
+  const titles: Record<View, string> = { menu: "Add", todo: "To-do", weight: "Weigh-in", meal: "Meal", water: "Water", weekly: "Weekly tasks", books: "Which book?", workouts: "Which workout?" };
   return (
     <Modal open={open} onClose={close} title={titles[view]}>
       {open && tracker.state && (
@@ -53,6 +53,7 @@ export function QuickAdd({ tracker, open, onClose, onToast }: { tracker: Tracker
           {view === "todo" && <TodoForm tracker={tracker} onDone={close} onToast={onToast} />}
           {view === "weight" && <WeightForm tracker={tracker} onDone={close} onToast={onToast} />}
           {view === "meal" && <MealForm tracker={tracker} onDone={close} onToast={onToast} />}
+          {view === "water" && <WaterForm tracker={tracker} onDone={close} onToast={onToast} />}
           {view === "weekly" && <WeeklyList tracker={tracker} />}
           {view === "books" && <BookPicker tracker={tracker} onClose={close} />}
           {view === "workouts" && <WorkoutPicker tracker={tracker} onClose={close} />}
@@ -69,6 +70,7 @@ function Menu({ tracker, onView, onClose, onToast }: { tracker: Tracker; onView:
   const lastKg = [...s.weights].sort((a, b) => a.date.localeCompare(b.date)).pop()?.kg;
   const books = openBooks(s);
   const kcalToday = s.calories.filter((c) => c.date === today).reduce((a, c) => a + c.kcal, 0);
+  const waterToday = (s.water ?? []).filter((w) => w.date === today).reduce((a, w) => a + w.ml, 0);
   const weekly = weeklyTasksOf(s);
   const startable = s.workouts.filter((w) => w.exercises.length > 0);
   // A workout under way goes straight back to it; otherwise which one first.
@@ -91,6 +93,7 @@ function Menu({ tracker, onView, onClose, onToast }: { tracker: Tracker; onView:
     },
     { key: "workout", icon: <Dumbbell />, title: "Workout", hint: s.activeWorkout ? "Resume" : startable.length === 1 ? startable[0].name : `${startable.length} workouts`, disabled: !s.activeWorkout && !startable.length, onPress: goWorkout },
     { key: "meal", icon: <Apple />, title: "Meal", hint: s.calorieBudget ? `${Math.max(0, s.calorieBudget - kcalToday).toLocaleString()} left` : undefined, onPress: () => onView("meal") },
+    { key: "water", icon: <Water />, title: "Water", hint: waterToday ? `${litres(waterToday)} L today` : undefined, onPress: () => onView("water") },
     {
       key: "weekly",
       icon: <Repeat />,
@@ -119,7 +122,68 @@ function Menu({ tracker, onView, onClose, onToast }: { tracker: Tracker; onView:
   );
 }
 
-type AddKey = "todo" | "weight" | "pages" | "workout" | "meal" | "weekly";
+type AddKey = "todo" | "weight" | "pages" | "workout" | "meal" | "water" | "weekly";
+
+/** Millilitres as litres, to two places without trailing zeros: 1.25, 0.5, 2. */
+export const litres = (ml: number) => String(Math.round(ml / 10) / 100);
+
+const WATER_SIZES = [150, 250, 500];
+
+/**
+ * A drink of water: a size is one tap, logged at once; Other takes any
+ * amount in millilitres.
+ */
+function WaterForm({ tracker, onDone, onToast }: { tracker: Tracker; onDone: () => void; onToast: (t: Toast) => void }) {
+  const s = tracker.state!;
+  const { pending, run } = usePending();
+  const [other, setOther] = useState<string | null>(null);
+  const today = dateKey();
+  const drunk = (s.water ?? []).filter((w) => w.date === today).reduce((a, w) => a + w.ml, 0);
+  const log = (ml: number) => {
+    if (!(ml > 0)) return;
+    const before = s.water ?? [];
+    void run(async () => {
+      const ok = await tracker.addWater(ml);
+      if (ok) {
+        onToast({ text: `Logged ${ml} ml of water`, undo: { water: before } });
+        onDone();
+      }
+      return ok;
+    });
+  };
+  const n = Math.round(Number((other ?? "").replace(",", ".")));
+  return (
+    <div className="quick__form">
+      <div className="quick__sizes" role="group" aria-label="How much">
+        {WATER_SIZES.map((ml) => (
+          <button key={ml} type="button" className="quick__size" disabled={pending} onClick={() => log(ml)}>
+            {ml} ml
+          </button>
+        ))}
+        <button type="button" className={"quick__size" + (other != null ? " is-on" : "")} onClick={() => setOther((v) => (v == null ? "" : null))} aria-expanded={other != null}>
+          Other
+        </button>
+      </div>
+      {other != null && (
+        <form
+          className="quick__form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            log(n);
+          }}
+        >
+          <MacroField label="Water" unit="ml" whole ariaLabel="Water in millilitres" value={other} onChange={setOther} className="macro-field--big" autoFocus />
+          <button type="submit" className="pill-link pill-link--primary quick__save" disabled={pending || !(n > 0)}>
+            Log
+          </button>
+        </form>
+      )}
+      <p className="quick__note">
+        {litres(drunk)} L today{s.waterTarget ? ` of ${litres(s.waterTarget)} L` : ""}
+      </p>
+    </div>
+  );
+}
 
 /** The books open now, the one the plan reads next first. */
 function openBooks(s: TrackerState) {
