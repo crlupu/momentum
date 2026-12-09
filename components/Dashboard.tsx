@@ -675,10 +675,11 @@ const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit
 /** A glass whose water rises in proportion to what's logged of the goal; empty without a goal. */
 function WaterGlass({ ml, target, big }: { ml: number; target?: number; big?: boolean }) {
   const f = target ? Math.min(1, ml / target) : 0;
-  // The wave's crest sits at the fill line; full, it reaches the rim.
+  // Empty, the wave sits below the glass; full, even its troughs clear the
+  // rim (the wave dips about 7 below its top), so the glass is filled solid.
   return (
     <svg className={"dash-water__glass" + (big ? " is-big" : "")} viewBox="0 0 40 56" aria-hidden>
-      <g style={{ transform: `translateY(${(56 + 3) * (1 - f) - 3}px)` }}>
+      <g style={{ transform: `translateY(${56 - 64 * f}px)` }}>
         <path d="M0 4 q10 -5 20 0 t20 0 V80 H0z" />
       </g>
     </svg>
