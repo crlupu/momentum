@@ -5947,6 +5947,10 @@ button.path__summary { inline-size: 100%; border: 0; background: transparent; co
 .quick__hint { max-inline-size: 100%; overflow: hidden; margin-block-start: -0.25rem; font-size: 0.6875rem; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .quick__form { display: flex; flex-direction: column; gap: 0.875rem; }
 .quick__note { margin: -0.5rem 0 0; font-size: 0.8125rem; color: var(--muted); text-align: center; }
+.quick__sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.quick__size { min-block-size: 3rem; border: 0; border-radius: var(--r-control); background: var(--surface-secondary); color: var(--foreground); font-size: 0.9375rem; font-weight: 600; cursor: pointer; }
+.quick__size.is-on { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.quick__size:disabled { opacity: 0.5; }
 .quick__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .quick__save { min-block-size: 3rem; justify-content: center; }
 .quick__weekly { margin: 0; padding: 0.25rem 0.5rem; list-style: none; }
@@ -6626,7 +6630,19 @@ button.measure-table__row { cursor: pointer; border-block-start: 0.5px solid var
 .dash-tile__meter > span { display: block; block-size: 100%; border-radius: inherit; background: var(--foreground); }
 /* Today's food: kcal large with protein beside, the bar split by meal. */
 .dash-food__left { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
-.dash-tile.dash-food { flex-direction: row; gap: 0.75rem; }
+.dash-food__link { display: flex; gap: 0.75rem; color: inherit; text-decoration: none; }
+/* Water under the meals: a glass with a rising wave, the litres, + 250. */
+.dash-water { display: flex; align-items: center; gap: 0.75rem; margin-block-start: 0.75rem; padding-block-start: 0.75rem; border-block-start: 1px solid var(--separator); }
+.dash-water__glass { flex: none; inline-size: 2.25rem; block-size: 3.125rem; overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.dash-water__glass g { transition: transform 500ms ease; }
+.dash-water__glass path { fill: color-mix(in srgb, var(--tone) 40%, #fff); }
+.dash-water__text { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; }
+.dash-water__label { font-size: 0.8125rem; color: var(--muted); }
+.dash-water__figure { overflow: hidden; font-size: 0.9375rem; white-space: nowrap; text-overflow: ellipsis; }
+.dash-water__of { font-size: 0.75rem; color: var(--muted); }
+.dash-water__add { flex: none; min-block-size: 2.25rem; padding-inline: 0.875rem; border: 0; border-radius: var(--r-control); background: color-mix(in srgb, var(--foreground) 9%, transparent); color: var(--foreground); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.dash-water__add:disabled { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .dash-water__glass g { transition: none; } }
 .dash-food__main { display: flex; flex-direction: column; gap: 0.125rem; flex: 1; min-inline-size: 0; }
 /* Protein and fibre as two tubes filling towards their targets. */
 .dash-food__tubes { display: flex; gap: 0.625rem; flex: none; padding-inline-start: 0.75rem; border-inline-start: 1px solid var(--separator); }

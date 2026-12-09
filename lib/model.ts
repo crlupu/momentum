@@ -650,6 +650,9 @@ export function lastPerformed(
 }
 
 /** A protein / fibre log entry. Either field may be omitted. */
+/** A drink of water, in millilitres; several a day, the day's total is their sum. */
+export type WaterEntry = { id: string; date: string; ml: number; at: number };
+
 export type MacroEntry = {
   id: string;
   date: string;
@@ -692,6 +695,10 @@ export type TrackerState = {
   proteinTarget?: number;
   /** Daily fibre target, in grams. */
   fiberTarget?: number;
+  /** Water drunk, a glass at a time. */
+  water?: WaterEntry[];
+  /** Daily water target, in millilitres. */
+  waterTarget?: number;
   /** Learning sessions: each +1 on a goal or one of its parts, with an optional note. */
   learningLog: LearningEntry[];
   /** Set once goals were taken out of their topics into General. See flattenLearning. */
@@ -933,6 +940,7 @@ export const DEFAULT_STATE: TrackerState = {
   calories: [],
   mealTags: DEFAULT_MEAL_TAGS,
   macros: [],
+  water: [],
   workouts: [],
   workoutSessions: [],
   activeWorkout: null,
@@ -1302,6 +1310,12 @@ export function migrate(raw: unknown): TrackerState {
     activeWorkout,
     proteinTarget: positive(s.proteinTarget),
     fiberTarget: positive(s.fiberTarget),
+    water: Array.isArray(s.water)
+      ? (s.water as Array<Record<string, unknown>>)
+          .filter((e) => typeof e.date === "string" && typeof e.ml === "number" && e.ml > 0)
+          .map((e) => ({ id: typeof e.id === "string" ? e.id : uid(), date: e.date as string, ml: Math.round(e.ml as number), at: typeof e.at === "number" ? e.at : 0 }))
+      : [],
+    waterTarget: positive(s.waterTarget),
     learningLog: Array.isArray(s.learningLog)
       ? (s.learningLog as Array<Record<string, unknown>>)
           .filter((e) => typeof e.goalId === "string" && typeof e.date === "string" && typeof e.amount === "number")

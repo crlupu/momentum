@@ -1837,6 +1837,22 @@ export function useTracker() {
         workoutSessions: s.workoutSessions.filter((x) => x.id !== sessionId),
       })),
 
+    /** Logs a drink of water today, in millilitres. */
+    addWater: (ml: number) =>
+      commit((s) => {
+        if (!Number.isFinite(ml) || ml <= 0) return s;
+        return { ...s, water: [...(s.water ?? []), { id: uid(), date: dateKey(), ml: Math.round(ml), at: Date.now() }] };
+      }),
+
+    removeWaterEntry: (id: string) =>
+      commit((s) => ({ ...s, water: (s.water ?? []).filter((e) => e.id !== id) })),
+
+    setWaterTarget: (ml: number | null) =>
+      commit((s) => ({
+        ...s,
+        waterTarget: ml != null && Number.isFinite(ml) && ml > 0 ? Math.round(ml) : undefined,
+      })),
+
     setFiberTarget: (grams: number | null) =>
       commit((s) => ({
         ...s,

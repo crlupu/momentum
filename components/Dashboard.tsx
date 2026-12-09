@@ -28,6 +28,7 @@ import { dayRun, history, runWords, stepRun } from "@/lib/habits";
 import { goalUnits, readingTarget } from "@/lib/weekStats";
 import { macroTotalsByDate } from "@/lib/model";
 import { usePending } from "./ActionButton";
+import { litres } from "./QuickAdd";
 import { PlanGlyph, toneOf } from "./plan/bits";
 import { FocusCard, PlanWelcome } from "./plan/PlanCard";
 import { Check, ChevronDown, ChevronRight } from "./icons";
@@ -570,7 +571,8 @@ function FoodTodayTile({ tracker }: { tracker: Tracker }) {
   const scale = Math.max(budget ?? 0, kcal) || 1;
   const left = budget ? budget - kcal : 0;
   return (
-    <Link href="/nutrition" className="dash-tile is-wide dash-food tone-food">
+    <div className="dash-tile is-wide dash-food tone-food">
+      <Link href="/nutrition" className="dash-food__link">
       <span className="dash-food__main">
       <span className="dash-tile__head">
         <span className="dash-tile__label">
@@ -619,9 +621,51 @@ function FoodTodayTile({ tracker }: { tracker: Tracker }) {
           ))}
         </span>
       )}
-    </Link>
+      </Link>
+      <WaterStrip tracker={tracker} />
+    </div>
   );
 }
+
+/**
+ * Water under the meals: a little glass whose wave rises with today's
+ * litres towards the target, how much and when the last was, and + 250
+ * to log a glass without leaving Today.
+ */
+function WaterStrip({ tracker }: { tracker: Tracker }) {
+  const s = tracker.state!;
+  const day = dateKey();
+  const today = (s.water ?? []).filter((w) => w.date === day);
+  const ml = today.reduce((a, w) => a + w.ml, 0);
+  const target = s.waterTarget;
+  const f = target ? Math.min(1, ml / target) : ml > 0 ? 0.5 : 0;
+  const last = today.reduce((a, w) => Math.max(a, w.at), 0);
+  const at = last ? new Date(last).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+  const { pending, run } = usePending();
+  return (
+    <div className="dash-water">
+      <svg className="dash-water__glass" viewBox="0 0 40 56" aria-hidden>
+        <g style={{ transform: `translateY(${56 * (1 - f)}px)` }}>
+          <path d="M0 4 q10 -5 20 0 t20 0 V80 H0z" />
+        </g>
+      </svg>
+      <div className="dash-water__text">
+        <span className="dash-water__label">Water</span>
+        <span className="dash-water__figure">
+          <span className="font-mono-n">{litres(ml)}</span>
+          <span className="dash-water__of">
+            {target ? ` of ${litres(target)} L` : " L"}
+            {at ? ` \u00b7 last at ${at}` : ""}
+          </span>
+        </span>
+      </div>
+      <button type="button" className="dash-water__add" disabled={pending} onClick={() => void run(() => tracker.addWater(250))} aria-label="Log 250 ml of water">
+        + 250
+      </button>
+    </div>
+  );
+}
+
 
 /** Today's workout: its minutes and volume, a segment per exercise; under way; or none yet. */
 function WorkoutTodayTile({ tracker }: { tracker: Tracker }) {
